@@ -1,0 +1,98 @@
+"""ChromaDB-backed semantic deduplication using multilingual Hebrew embeddings."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+import chromadb
+from chromadb.utils import embedding_functions
+
+from batmitzvah_leads.config import settings
+from batmitzvah_leads.models.lead import Lead
+
+_COLLECTION_NAME = "leads_embeddings"
+_EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
+
+
+class VectorStore:
+    def __init__(self, persist_dir: Optional[str] = None):
+        path = persist_dir or settings.chroma_persist_dir
+        self._client = chromadb.PersistentClient(path=path)
+        self._ef = embedding_functions.SentenceTransformerEmbeddingFunction(
+            model_name=_EMBEDDING_MODEL
+        )
+        self._collection = self._client.get_or_create_collection(
+            name=_COLLECTION_NAME,
+            embedding_function=self._ef,
+            metadata={"hnsw:space": "cosine"},
+        )
+
+    # ------------------------------------------------------------------ #
+    # Dedup (Stage 3 — semantic soft dedup)
+    # ------------------------------------------------------------------ #
+
+    def is_near_duplicate(
+        self,
+        lead: Lead,
+        threshold: Optional[float] = None,
+    ) -> bool:
+        """Return True if a semantically similar lead already exists."""
+        thr = threshold or settings.dedup_similarity_threshold
+        text = lead.to_embedding_text()
+        if not text.strip():
+            return False
+        try:
+            results = self._collection.query(
+                query_texts=[text],
+                n_results=3,
+                include=["distances"],
+            )
+            distances = results.get("distances", [[]])[0]
+            # ChromaDB cosine distance: 0 = identical, 1 = orthogonal
+            # Convert to similarity: sim = 1 - distance
+            return any((1.0 - d) >= thr for d in distances)
+        except Exception:
+            return False
+
+    # ------------------------------------------------------------------ #
+    # Write
+    # ------------------------------------------------------------------ #
+
+    def add(self, lead: Lead) -> str:
+        """Add lead embedding. Returns the embedding_id."""
+        doc_id = lead.id
+        text = lead.to_embedding_text()
+        if not text.strip():
+            return doc_id
+        self._collection.upsert(
+            ids=[doc_id],
+            documents=[text],
+            metadatas=[{
+                "run_id": lead.run_id,
+                "source_platform": lead.source_platform,
+                "score": str(lead.score),
+            }],
+        )
+        return doc_id
+
+    def add_batch(self, leads: list[Lead]) -> None:
+        ids, docs, metas = [], [], []
+        for lead in leads:
+            text = lead.to_embedding_text()
+            if text.strip():
+                ids.append(lead.id)
+                docs.append(text)
+                metas.append({
+                    "run_id": lead.run_id,
+                    "source_platform": lead.source_platform,
+                    "score": str(lead.score),
+                })
+        if ids:
+            self._collection.upsert(ids=ids, documents=docs, metadatas=metas)
+
+    # ------------------------------------------------------------------ #
+    # Stats
+    # ------------------------------------------------------------------ #
+
+    def count(self) -> int:
+        return self._collection.count()

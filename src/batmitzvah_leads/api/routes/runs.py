@@ -139,7 +139,7 @@ async def setup_volume():
     import urllib.error
     import urllib.request
 
-    API_URL = "https://backboard.railway.app/graphql/v2"
+    API_URL = "https://backboard.railway.com/graphql/v2"
 
     token = os.environ.get("RAILWAY_API_TOKEN", "")
     project_id = os.environ.get("RAILWAY_PROJECT_ID", "")
@@ -191,23 +191,23 @@ async def setup_volume():
         else:
             return {"status": "error", "detail": str(exc), "steps": steps}
 
-    # Step 2 & 3: Set env vars
-    for name, value in [("HF_HOME", "/data/hf_cache"), ("DATA_DIR", "/data/app")]:
-        try:
-            _gql("""
-                mutation VariableUpsert($input: VariableUpsertInput!) {
-                  variableUpsert(input: $input)
-                }
-            """, {"input": {
-                "projectId": project_id,
-                "serviceId": service_id,
-                "environmentId": environment_id,
-                "name": name,
-                "value": value,
-            }})
-            steps.append({"step": f"var_{name}", "status": "set", "value": value})
-        except RuntimeError as exc:
-            steps.append({"step": f"var_{name}", "status": "error", "detail": str(exc)})
+    # Step 2: Set both env vars in a single call
+    try:
+        _gql("""
+            mutation VariableCollectionUpsert($input: VariableCollectionUpsertInput!) {
+              variableCollectionUpsert(input: $input)
+            }
+        """, {"input": {
+            "projectId": project_id,
+            "serviceId": service_id,
+            "environmentId": environment_id,
+            "variables": {"HF_HOME": "/data/hf_cache", "DATA_DIR": "/data/app"},
+        }})
+        steps.append({"step": "var_HF_HOME", "status": "set", "value": "/data/hf_cache"})
+        steps.append({"step": "var_DATA_DIR", "status": "set", "value": "/data/app"})
+    except RuntimeError as exc:
+        steps.append({"step": "var_HF_HOME", "status": "error", "detail": str(exc)})
+        steps.append({"step": "var_DATA_DIR", "status": "error", "detail": str(exc)})
 
     return {"status": "done", "steps": steps}
 

@@ -17,7 +17,7 @@ import os
 import sys
 import urllib.request
 
-API_URL = "https://backboard.railway.app/graphql/v2"
+API_URL = "https://backboard.railway.com/graphql/v2"
 
 ENV_VARS_TO_SET = {
     "HF_HOME": "/data/hf_cache",
@@ -132,8 +132,18 @@ def main():
 
     # Step 3: Set env vars
     print("3/3  Setting environment variables...")
+    # Set both env vars in a single API call
+    gql(token, """
+        mutation VariableCollectionUpsert($input: VariableCollectionUpsertInput!) {
+          variableCollectionUpsert(input: $input)
+        }
+    """, {"input": {
+        "projectId": project_id,
+        "serviceId": service_id,
+        "environmentId": env_id,
+        "variables": ENV_VARS_TO_SET,
+    }})
     for name, value in ENV_VARS_TO_SET.items():
-        upsert_variable(token, project_id, service_id, env_id, name, value)
         print(f"     ✓ {name}={value}")
 
     print()

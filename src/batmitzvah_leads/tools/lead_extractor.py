@@ -6,6 +6,7 @@ from pathlib import Path
 
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 from batmitzvah_leads.config import settings
 from batmitzvah_leads.models.lead import Lead, LeadBatch
@@ -95,9 +96,12 @@ async def extract_leads_from_content(
     system_prompt = _load_system_prompt()
     messages = [SystemMessage(content=system_prompt), HumanMessage(content=user_content)]
 
+    @retry(stop=stop_after_attempt(4), wait=wait_exponential(multiplier=2, min=15, max=90))
+    async def _invoke():
+        return await llm.with_structured_output(LeadBatch).ainvoke(messages)
+
     try:
-        llm_with_structure = llm.with_structured_output(LeadBatch)
-        result: LeadBatch = await llm_with_structure.ainvoke(messages)
+        result: LeadBatch = await _invoke()
 
         # Enrich extracted leads with source metadata
         for lead in result.leads:

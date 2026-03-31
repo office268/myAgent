@@ -25,6 +25,9 @@ from batmitzvah_leads.tools.serp_search import serp_search
 
 logger = logging.getLogger(__name__)
 
+# Limit concurrent Claude API calls to avoid 30K tokens/min rate limit
+_LLM_SEMAPHORE = asyncio.Semaphore(3)
+
 _FORUM_DOMAINS = {
     "ynet.co.il", "walla.co.il", "mako.co.il",
     "baby-center.co.il", "momsisrael.co.il", "tapuz.co.il",
@@ -160,21 +163,34 @@ async def deep_scrape(state: AgentState) -> dict[str, Any]:
 # NODE 5: extract_leads
 # ────────────────────────────────────────────────────────────────────────
 
+async def _extract_with_semaphore(content: str, source_url: str, source_platform: str, run_id: str):
+    """Wrap extract call in semaphore to limit concurrent Claude API requests."""
+    async with _LLM_SEMAPHORE:
+        return await extract_leads_from_content(
+            content=content,
+            source_url=source_url,
+            source_platform=source_platform,
+            run_id=run_id,
+        )
+
+
 async def extract_leads(state: AgentState) -> dict[str, Any]:
     """Extract structured Lead objects from search results + scraped files."""
-    import asyncio
-
     logger.info("Node: extract_leads")
     run_id = state.get("run_id", "")
     all_leads: list[Lead] = []
 
+    # Limit to top 50 results to stay within token budget
+    search_results = state.get("raw_search_results", [])[:50]
+    logger.info("extract_leads: processing %d search results (capped at 50)", len(search_results))
+
     # Extract from search results (filtered_content)
     extract_tasks = []
-    for r in state.get("raw_search_results", []):
+    for r in search_results:
         content = r.get("filtered_content", r.get("raw_content", r.get("snippet", "")))
         if content:
             extract_tasks.append(
-                extract_leads_from_content(
+                _extract_with_semaphore(
                     content=content,
                     source_url=r.get("url", ""),
                     source_platform=r.get("source_platform", "other"),
@@ -186,14 +202,13 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
     for file_path in state.get("scrape_file_paths", []):
         text = load_scraped_file(file_path)
         if text:
-            # Determine URL from file contents
             try:
                 data = json.loads(Path(file_path).read_text(encoding="utf-8"))
                 url = data.get("url", file_path)
             except Exception:
                 url = file_path
             extract_tasks.append(
-                extract_leads_from_content(
+                _extract_with_semaphore(
                     content=text,
                     source_url=url,
                     source_platform="forum",
@@ -201,6 +216,7 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
                 )
             )
 
+    logger.info("extract_leads: running %d extraction tasks (max 3 concurrent)", len(extract_tasks))
     batches = await asyncio.gather(*extract_tasks, return_exceptions=True)
     for batch in batches:
         if hasattr(batch, "leads"):

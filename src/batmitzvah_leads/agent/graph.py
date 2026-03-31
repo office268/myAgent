@@ -20,6 +20,7 @@ from batmitzvah_leads.config import settings
 from batmitzvah_leads.memory.checkpointer import get_checkpointer
 
 
+
 def _export_node(state: AgentState) -> dict:
     """Terminal node — export is handled by pipeline/runner.py."""
     return {"messages": []}
@@ -64,7 +65,7 @@ def build_graph(human_review: bool = False):
         {"plan_queries": "plan_queries", "export": "export"},
     )
 
-    # Compile with SQLite checkpointer
+    # Compile with in-memory checkpointer (stateless between runs)
     checkpointer = get_checkpointer()
     interrupt_nodes = ["export"] if human_review else []
 

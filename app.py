@@ -74,6 +74,13 @@ with st.sidebar:
     st.metric("סה״כ לידים בDB", total)
     st.caption(f"DB: `{settings.leads_db_path}`")
 
+    st.markdown("---")
+    if st.button("🗑️ נקה נתונים", help="מוחק את כל הלידים — להשוואת ריצות"):
+        Path(settings.leads_db_path).unlink(missing_ok=True)
+        load_leads_df.clear()
+        st.success("הנתונים נמחקו.")
+        st.rerun()
+
 # ────────────────────────────────────────────────────────────────────────────
 # Helper: load leads as DataFrame
 # ────────────────────────────────────────────────────────────────────────────

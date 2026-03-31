@@ -1,4 +1,8 @@
-"""ChromaDB-backed semantic deduplication using multilingual Hebrew embeddings."""
+"""ChromaDB-backed semantic deduplication using multilingual Hebrew embeddings.
+
+Uses EphemeralClient (in-memory) — embeddings are scoped to a single process/run.
+This is intentional: each run starts fresh so prompt changes can be compared cleanly.
+"""
 
 from __future__ import annotations
 
@@ -16,8 +20,9 @@ _EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 class VectorStore:
     def __init__(self, persist_dir: Optional[str] = None):
-        path = persist_dir or settings.chroma_persist_dir
-        self._client = chromadb.PersistentClient(path=path)
+        # EphemeralClient: in-memory only, no disk persistence.
+        # Dedup is still active within a single run (prevents intra-run duplicates).
+        self._client = chromadb.EphemeralClient()
         self._ef = embedding_functions.SentenceTransformerEmbeddingFunction(
             model_name=_EMBEDDING_MODEL
         )

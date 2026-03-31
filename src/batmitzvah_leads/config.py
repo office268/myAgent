@@ -1,8 +1,14 @@
 """Central configuration — loaded once at import time via Pydantic Settings."""
 
+import os
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Base directory for all data files.
+# On Railway: set DATA_DIR env var (or leave as /tmp which is ephemeral by design).
+# Locally: defaults to /tmp/batmitzvah_leads (cleared on reboot).
+_DATA_BASE = os.getenv("DATA_DIR", "/tmp/batmitzvah_leads")
 
 
 class Settings(BaseSettings):
@@ -20,11 +26,11 @@ class Settings(BaseSettings):
     tavily_api_key: str = ""
     serpapi_key: str = ""
 
-    # Storage
-    leads_db_path: str = "data/leads.db"
-    checkpoint_db_path: str = "data/checkpoints.db"
-    chroma_persist_dir: str = "data/chroma"
-    scrapes_dir: str = "data/scrapes"
+    # Storage — all under DATA_DIR so Railway filesystem is consistent
+    leads_db_path: str = f"{_DATA_BASE}/leads.db"
+    checkpoint_db_path: str = f"{_DATA_BASE}/checkpoints.db"
+    chroma_persist_dir: str = f"{_DATA_BASE}/chroma"
+    scrapes_dir: str = f"{_DATA_BASE}/scrapes"
 
     # Agent tuning
     max_search_queries: int = 20
@@ -42,17 +48,18 @@ class Settings(BaseSettings):
     # Human review
     human_review_enabled: bool = False
 
-    # Data retention
+    # Fresh run mode — wipe leads DB at the start of every run so each run
+    # starts clean. Ideal for prompt refinement and result comparison.
+    # Set FRESH_RUN=false in .env to retain leads across runs.
+    fresh_run: bool = True
+
+    # Data retention (used only when fresh_run=False)
     lead_retention_days: int = 180
 
     def ensure_data_dirs(self) -> None:
         """Create data directories if they don't exist."""
-        for path_str in [
-            self.leads_db_path,
-            self.checkpoint_db_path,
-        ]:
+        for path_str in [self.leads_db_path, self.scrapes_dir]:
             Path(path_str).parent.mkdir(parents=True, exist_ok=True)
-        Path(self.chroma_persist_dir).mkdir(parents=True, exist_ok=True)
         Path(self.scrapes_dir).mkdir(parents=True, exist_ok=True)
 
 

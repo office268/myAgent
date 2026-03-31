@@ -1,10 +1,8 @@
-"""LangGraph SQLite checkpointer factory."""
+"""In-memory LangGraph checkpointer — no persistence between runs."""
 
-from langgraph.checkpoint.sqlite import SqliteSaver
-
-from batmitzvah_leads.config import settings
+from langgraph.checkpoint.memory import MemorySaver
 
 
-def get_checkpointer() -> SqliteSaver:
-    """Return a SqliteSaver connected to the checkpoint DB."""
-    return SqliteSaver.from_conn_string(settings.checkpoint_db_path)
+def get_checkpointer() -> MemorySaver:
+    """Return an in-memory checkpointer. State is lost when the process exits."""
+    return MemorySaver()

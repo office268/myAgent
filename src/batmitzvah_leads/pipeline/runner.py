@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from pathlib import Path
 from typing import Optional
 
 from rich.console import Console
@@ -39,6 +40,16 @@ class LeadFinderPipeline:
     async def run(self) -> dict:
         """Execute a full lead-finding run. Returns summary dict."""
         settings.ensure_data_dirs()
+
+        # Fresh run mode: wipe the leads DB so each run starts clean.
+        # Enables prompt refinement — run → check → tweak → run again → compare.
+        if settings.fresh_run:
+            db_path = Path(settings.leads_db_path)
+            if db_path.exists():
+                db_path.unlink()
+            # Re-create store after wiping (recreates schema)
+            self._store = LeadStore()
+
         self._run_id = str(uuid.uuid4())
         run_id = self._run_id
 

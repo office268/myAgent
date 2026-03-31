@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -58,10 +58,13 @@ async def plan_queries(state: AgentState) -> dict[str, Any]:
     )
     query_strings = [q.query for q in queries]
 
+    new_iter = state.get("iteration", 0) + 1
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "plan_queries", "iteration": new_iter,
+        "data": {"queries": len(query_strings)}}, ensure_ascii=False))
     return {
         "search_queries": query_strings,
         "messages": [AIMessage(content=f"Generated {len(query_strings)} search queries.")],
-        "iteration": state.get("iteration", 0) + 1,
+        "iteration": new_iter,
     }
 
 
@@ -87,6 +90,8 @@ async def batch_search(state: AgentState) -> dict[str, Any]:
 
     raw = [r.model_dump() for r in results]
     logger.info("batch_search: %d total results", len(raw))
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "batch_search",
+        "data": {"queries": len(queries), "results": len(raw)}}, ensure_ascii=False))
     return {
         "raw_search_results": raw,
         "messages": [AIMessage(content=f"Retrieved {len(raw)} search results.")],
@@ -124,6 +129,8 @@ async def chunk_filter(state: AgentState) -> dict[str, Any]:
         filtered.append(r_copy)
 
     logger.info("chunk_filter: %d/%d results kept (keyword-matched or snippet fallback)", len(filtered), len(results))
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "chunk_filter",
+        "data": {"total": len(results), "kept": len(filtered)}}, ensure_ascii=False))
     return {
         "raw_search_results": filtered,
         "messages": [AIMessage(content=f"Filtered to {len(filtered)} results with lead signals.")],
@@ -153,6 +160,8 @@ async def deep_scrape(state: AgentState) -> dict[str, Any]:
     file_paths = [s["file_path"] for s in scraped if s.get("file_path")]
 
     logger.info("deep_scrape: scraped %d pages → %d files", len(scraped), len(file_paths))
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "deep_scrape",
+        "data": {"urls": len(forum_urls), "scraped": len(file_paths)}}, ensure_ascii=False))
     return {
         "scrape_file_paths": file_paths,
         "messages": [AIMessage(content=f"Scraped {len(file_paths)} forum pages.")],
@@ -225,6 +234,8 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
             logger.warning("Extract task error: %s", batch)
 
     logger.info("extract_leads: extracted %d raw leads", len(all_leads))
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "extract_leads",
+        "data": {"tasks": len(extract_tasks), "extracted": len(all_leads)}}, ensure_ascii=False))
     return {
         "extracted_leads": [lead.model_dump() for lead in all_leads],
         "messages": [AIMessage(content=f"Extracted {len(all_leads)} potential leads.")],
@@ -278,6 +289,8 @@ async def score_and_deduplicate(state: AgentState) -> dict[str, Any]:
     # Sort by score descending
     scored.sort(key=lambda l: l.score, reverse=True)
     logger.info("score_and_deduplicate: %d qualified leads", len(scored))
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "score_and_deduplicate",
+        "data": {"evaluated": len(lead_dicts), "qualified": len(scored)}}, ensure_ascii=False))
     return {
         "scored_leads": [lead.model_dump() for lead in scored],
         "messages": [AIMessage(content=f"{len(scored)} leads passed scoring and deduplication.")],
@@ -316,8 +329,15 @@ def _score_lead(lead: Lead) -> float:
     # LLM confidence multiplier
     score *= max(lead.confidence, 0.5)
 
-    # Recency penalty
-    age_days = (datetime.utcnow() - lead.discovered_at).days
+    # Recency penalty — handle both naive and aware datetimes
+    try:
+        now = datetime.now(timezone.utc)
+        disc = lead.discovered_at
+        if disc.tzinfo is None:
+            disc = disc.replace(tzinfo=timezone.utc)
+        age_days = (now - disc).days
+    except Exception:
+        age_days = 0
     if age_days > 90:
         score *= 0.6
 
@@ -343,6 +363,8 @@ async def persist_leads(state: AgentState) -> dict[str, Any]:
 
     total_persisted = state.get("persisted_count", 0) + new_count
     logger.info("persist_leads: +%d new leads (total=%d)", new_count, total_persisted)
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "persist_leads",
+        "data": {"new": new_count, "total": total_persisted}}, ensure_ascii=False))
     return {
         "persisted_count": total_persisted,
         "messages": [AIMessage(content=f"Persisted {new_count} new leads (total: {total_persisted}).")],
@@ -362,6 +384,8 @@ async def reflect(state: AgentState) -> dict[str, Any]:
     max_iter = state.get("max_iterations", settings.max_iterations)
 
     if persisted >= target or iteration >= max_iter:
+        logger.info("__SUMMARY__ %s", json.dumps({"node": "reflect",
+            "data": {"continue": False, "persisted": persisted, "target": target, "iteration": iteration, "max_iterations": max_iter}}, ensure_ascii=False))
         return {
             "should_continue": False,
             "reflection_notes": "",
@@ -383,6 +407,9 @@ async def reflect(state: AgentState) -> dict[str, Any]:
     response = await llm.ainvoke([HumanMessage(content=prompt)])
     notes = response.content[:500]
     logger.info("reflect: continuing. Notes: %s", notes[:100])
+    logger.info("__SUMMARY__ %s", json.dumps({"node": "reflect",
+        "data": {"continue": True, "persisted": persisted, "target": target,
+                 "iteration": iteration, "max_iterations": max_iter, "notes": notes[:120]}}, ensure_ascii=False))
 
     return {
         "should_continue": True,

@@ -30,6 +30,7 @@ async def start_run(req: RunRequest):
     _runs[run_id] = {
         "status": "running",
         "logs": [],
+        "summary_events": [],
         "persisted_count": 0,
         "done": False,
         "error": None,
@@ -64,14 +65,22 @@ async def get_run(run_id: str):
 
 async def _event_generator(run_id: str) -> AsyncGenerator[str, None]:
     sent = 0
+    summary_sent = 0
     run = _runs[run_id]
     while True:
+        # Raw logs
         logs = run["logs"]
         while sent < len(logs):
             line = logs[sent].replace("\n", " ")
             payload = json.dumps({"log": line}, ensure_ascii=False)
             yield f"data: {payload}\n\n"
             sent += 1
+        # Business summary events
+        summary_events = run["summary_events"]
+        while summary_sent < len(summary_events):
+            payload = json.dumps({"summary": summary_events[summary_sent]}, ensure_ascii=False)
+            yield f"data: {payload}\n\n"
+            summary_sent += 1
         if run["done"]:
             payload = json.dumps({"done": True, "persisted_count": run["persisted_count"]}, ensure_ascii=False)
             yield f"data: {payload}\n\n"
@@ -84,7 +93,16 @@ async def _run_agent(run_id: str, req: RunRequest) -> None:
 
     class _SSEHandler(logging.Handler):
         def emit(self, record: logging.LogRecord) -> None:
-            run["logs"].append(f"[{record.levelname}] {record.getMessage()}")
+            msg = record.getMessage()
+            run["logs"].append(f"[{record.levelname}] {msg}")
+            # Parse structured summary events emitted by nodes
+            if "__SUMMARY__" in msg:
+                try:
+                    raw = msg.split("__SUMMARY__", 1)[1].strip()
+                    event = json.loads(raw)
+                    run["summary_events"].append(event)
+                except Exception:
+                    pass
 
     handler = _SSEHandler()
     # Capture all batmitzvah_leads loggers + root logger

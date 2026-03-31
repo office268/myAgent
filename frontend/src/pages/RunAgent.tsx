@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { api } from '../lib/api'
 import LogStream from '../components/LogStream'
+import BusinessSummary, { type SummaryEvent } from '../components/BusinessSummary'
 import type { RunStatus } from '../lib/types'
 import { Play, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 
@@ -11,6 +12,7 @@ export default function RunAgent() {
   const [runId, setRunId] = useState<string | null>(null)
   const [status, setStatus] = useState<RunStatus | null>(null)
   const [logs, setLogs] = useState<string[]>([])
+  const [summaryEvents, setSummaryEvents] = useState<SummaryEvent[]>([])
   const [starting, setStarting] = useState(false)
   const esRef = useRef<EventSource | null>(null)
 
@@ -19,6 +21,7 @@ export default function RunAgent() {
   async function startRun() {
     setStarting(true)
     setLogs([])
+    setSummaryEvents([])
     setStatus(null)
     try {
       const { run_id } = await api.startRun({ target_leads: targetLeads, location, max_iterations: maxIter })
@@ -36,11 +39,11 @@ export default function RunAgent() {
     const es = new EventSource(`/api/runs/${runId}/stream`)
     esRef.current = es
     es.onmessage = (e) => {
-      const data = JSON.parse(e.data) as { log?: string; status?: RunStatus['status']; done?: boolean }
+      const data = JSON.parse(e.data) as { log?: string; summary?: SummaryEvent; done?: boolean }
       if (data.log) setLogs(prev => [...prev, data.log!])
+      if (data.summary) setSummaryEvents(prev => [...prev, data.summary!])
       if (data.done) {
         es.close()
-        // final status fetch
         api.getRun(runId).then(setStatus)
       }
     }
@@ -175,7 +178,14 @@ export default function RunAgent() {
         </div>
       )}
 
-      {/* Log Stream */}
+      {/* Business Summary */}
+      <BusinessSummary
+        events={summaryEvents}
+        status={status?.status ?? (isRunning ? 'running' : null)}
+        targetLeads={targetLeads}
+      />
+
+      {/* Raw Log Stream */}
       <LogStream logs={logs} status={status?.status ?? (isRunning ? 'running' : null)} />
     </div>
   )

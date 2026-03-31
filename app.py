@@ -57,19 +57,36 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ────────────────────────────────────────────────────────────────────────────
-# Sidebar navigation
+# Navigation — selectbox at top (always visible on mobile) + sidebar mirror
 # ────────────────────────────────────────────────────────────────────────────
+_PAGES = ["📋 דאשבורד לידים", "🚀 הרצת סוכן", "📊 אנליטיקה"]
+
+store = LeadStore()
+
+# Top navigation bar (visible even when sidebar is collapsed on mobile)
+page = st.selectbox(
+    "עמוד",
+    options=_PAGES,
+    label_visibility="collapsed",
+    key="top_nav",
+)
+
 with st.sidebar:
     st.title("📸 לידים בת מצווה")
     st.markdown("---")
-    page = st.radio(
+    sidebar_page = st.radio(
         "ניווט",
-        options=["📋 דאשבורד לידים", "🚀 הרצת סוכן", "📊 אנליטיקה"],
+        options=_PAGES,
+        index=_PAGES.index(page),
         label_visibility="collapsed",
+        key="sidebar_nav",
     )
-    st.markdown("---")
+    # Keep sidebar and top nav in sync
+    if sidebar_page != page:
+        st.session_state["top_nav"] = sidebar_page
+        st.rerun()
 
-    store = LeadStore()
+    st.markdown("---")
     total = store.count()
     st.metric("סה״כ לידים בDB", total)
     st.caption(f"DB: `{settings.leads_db_path}`")
@@ -115,17 +132,18 @@ def load_leads_df(min_score: float = 0.0) -> pd.DataFrame:
 if page == "📋 דאשבורד לידים":
     st.title("📋 דאשבורד לידים — בת מצווה")
 
-    # ── Filters ──────────────────────────────────────────────────────────────
-    col1, col2, col3, col4 = st.columns([2, 2, 2, 1])
-    with col1:
+    # ── Filters — 2 rows × 2 cols (mobile friendly) ──────────────────────────
+    f1, f2 = st.columns(2)
+    with f1:
         min_score = st.slider("ניקוד מינימלי", 0, 100, 30, step=5)
-    with col2:
+    with f2:
         platform_options = ["הכל", "ynet", "walla", "facebook", "instagram",
                             "baby-center", "tapuz", "mako", "momsisrael", "other"]
         platform_filter = st.selectbox("פלטפורמה", platform_options)
-    with col3:
+    f3, f4 = st.columns(2)
+    with f3:
         city_input = st.text_input("חיפוש עיר", placeholder="תל אביב...")
-    with col4:
+    with f4:
         has_phone = st.checkbox("טלפון בלבד", value=False)
 
     df = load_leads_df(min_score=0)
@@ -252,17 +270,12 @@ if page == "📋 דאשבורד לידים":
 elif page == "🚀 הרצת סוכן":
     st.title("🚀 הרצת סוכן חיפוש לידים")
 
-    # ── Run configuration ────────────────────────────────────────────────────
+    # ── Run configuration — single column (mobile friendly) ─────────────────
     with st.form("run_config"):
         st.subheader("הגדרות ריצה")
-        rc1, rc2, rc3 = st.columns(3)
-        with rc1:
-            target = st.number_input("יעד לידים", min_value=5, max_value=200, value=50, step=5)
-        with rc2:
-            location = st.text_input("פילטר עיר (אופציונלי)", placeholder="תל אביב")
-        with rc3:
-            max_iter = st.number_input("מקסימום איטרציות", min_value=1, max_value=5, value=3)
-
+        target = st.number_input("יעד לידים", min_value=5, max_value=200, value=50, step=5)
+        location = st.text_input("פילטר עיר (אופציונלי)", placeholder="תל אביב")
+        max_iter = st.number_input("מקסימום איטרציות", min_value=1, max_value=5, value=3)
         submitted = st.form_submit_button("▶ הפעל סוכן", type="primary", use_container_width=True)
 
     # ── Live log area ────────────────────────────────────────────────────────

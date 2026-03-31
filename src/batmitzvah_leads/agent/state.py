@@ -30,6 +30,11 @@ class AgentState(TypedDict):
     reflection_notes: str               # LLM feedback for next planning iteration
     should_continue: bool               # Set by reflect node
 
+    # LLM config — provider/model chosen by user in UI
+    llm_provider: str                   # "anthropic" | "openai" | "google"
+    llm_model: str                      # e.g. "claude-sonnet-4-6"
+    llm_api_key: str                    # empty = use env var
+
     # Session metadata
     run_id: str                         # UUID for this specific run
     target_leads: int                   # Target number of quality leads

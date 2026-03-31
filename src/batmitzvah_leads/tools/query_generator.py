@@ -4,12 +4,12 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 from batmitzvah_leads.config import settings
 from batmitzvah_leads.models.search import SearchQuery
+from batmitzvah_leads.tools.llm_factory import get_llm
 
 logger = logging.getLogger(__name__)
 
@@ -30,22 +30,24 @@ async def generate_queries(
     location_filter: str = "",
     reflection_notes: str = "",
     existing_query_count: int = 0,
+    llm_provider: str = "anthropic",
+    llm_model: str = "",
+    llm_api_key: str = "",
 ) -> list[SearchQuery]:
     """
-    Use Claude to generate a diverse set of Hebrew+English search queries
+    Use LLM to generate a diverse set of Hebrew+English search queries
     for finding bat mitzvah photography leads.
 
     Args:
         location_filter: Optional city filter (e.g., "תל אביב").
         reflection_notes: Feedback from the Reflection node (what was missing).
         existing_query_count: Number of queries already generated this run.
+        llm_provider: LLM provider ("anthropic", "openai", "google").
+        llm_model: Model name (empty = use provider default from settings).
+        llm_api_key: API key (empty = use env var).
     """
-    llm = ChatAnthropic(
-        model=settings.claude_model,
-        api_key=settings.anthropic_api_key,
-        temperature=0.3,
-        max_tokens=2000,
-    )
+    model = llm_model or settings.claude_model
+    llm = get_llm(llm_provider, model, llm_api_key, temperature=0.3, max_tokens=2000)
 
     user_content = f"""צור {settings.max_search_queries} שאילתות חיפוש למציאת משפחות המחפשות צלם לבת מצווה בישראל.
 

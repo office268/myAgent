@@ -8,7 +8,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from batmitzvah_leads.agent.state import AgentState
@@ -17,6 +16,7 @@ from batmitzvah_leads.memory.lead_store import LeadStore
 from batmitzvah_leads.memory.vector_store import VectorStore
 from batmitzvah_leads.models.lead import Lead
 from batmitzvah_leads.tools.lead_extractor import extract_leads_from_content
+from batmitzvah_leads.tools.llm_factory import get_llm
 from batmitzvah_leads.tools.playwright_scraper import load_scraped_file, scrape_urls_batch
 from batmitzvah_leads.tools.phone_validator import normalize_israeli_phone
 from batmitzvah_leads.tools.query_generator import generate_queries
@@ -55,6 +55,9 @@ async def plan_queries(state: AgentState) -> dict[str, Any]:
         location_filter=state.get("location_filter", ""),
         reflection_notes=state.get("reflection_notes", ""),
         existing_query_count=len(state.get("search_queries", [])),
+        llm_provider=state.get("llm_provider", "anthropic"),
+        llm_model=state.get("llm_model", ""),
+        llm_api_key=state.get("llm_api_key", ""),
     )
     query_strings = [q.query for q in queries]
 
@@ -172,14 +175,20 @@ async def deep_scrape(state: AgentState) -> dict[str, Any]:
 # NODE 5: extract_leads
 # ────────────────────────────────────────────────────────────────────────
 
-async def _extract_with_semaphore(content: str, source_url: str, source_platform: str, run_id: str):
-    """Wrap extract call in semaphore to limit concurrent Claude API requests."""
+async def _extract_with_semaphore(
+    content: str, source_url: str, source_platform: str, run_id: str,
+    llm_provider: str = "anthropic", llm_model: str = "", llm_api_key: str = "",
+):
+    """Wrap extract call in semaphore to limit concurrent LLM API requests."""
     async with _LLM_SEMAPHORE:
         return await extract_leads_from_content(
             content=content,
             source_url=source_url,
             source_platform=source_platform,
             run_id=run_id,
+            llm_provider=llm_provider,
+            llm_model=llm_model,
+            llm_api_key=llm_api_key,
         )
 
 
@@ -187,6 +196,9 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
     """Extract structured Lead objects from search results + scraped files."""
     logger.info("Node: extract_leads")
     run_id = state.get("run_id", "")
+    llm_provider = state.get("llm_provider", "anthropic")
+    llm_model = state.get("llm_model", "")
+    llm_api_key = state.get("llm_api_key", "")
     all_leads: list[Lead] = []
 
     # Limit to top 50 results to stay within token budget
@@ -204,6 +216,9 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
                     source_url=r.get("url", ""),
                     source_platform=r.get("source_platform", "other"),
                     run_id=run_id,
+                    llm_provider=llm_provider,
+                    llm_model=llm_model,
+                    llm_api_key=llm_api_key,
                 )
             )
 
@@ -222,6 +237,9 @@ async def extract_leads(state: AgentState) -> dict[str, Any]:
                     source_url=url,
                     source_platform="forum",
                     run_id=run_id,
+                    llm_provider=llm_provider,
+                    llm_model=llm_model,
+                    llm_api_key=llm_api_key,
                 )
             )
 
@@ -392,10 +410,11 @@ async def reflect(state: AgentState) -> dict[str, Any]:
             "messages": [AIMessage(content=f"Done. {persisted}/{target} leads found in {iteration} iterations.")],
         }
 
-    # Ask Claude for feedback on what's missing
-    llm = ChatAnthropic(
-        model=settings.claude_model,
-        api_key=settings.anthropic_api_key,
+    # Ask LLM for feedback on what's missing
+    llm = get_llm(
+        state.get("llm_provider", "anthropic"),
+        state.get("llm_model", "") or settings.claude_model,
+        state.get("llm_api_key", ""),
         temperature=0.2,
         max_tokens=500,
     )

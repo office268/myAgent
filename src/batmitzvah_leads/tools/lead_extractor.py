@@ -4,12 +4,12 @@ import logging
 import re
 from pathlib import Path
 
-from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import HumanMessage, SystemMessage
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from batmitzvah_leads.config import settings
 from batmitzvah_leads.models.lead import Lead, LeadBatch
+from batmitzvah_leads.tools.llm_factory import get_llm
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,9 @@ async def extract_leads_from_content(
     source_url: str,
     source_platform: str = "other",
     run_id: str = "",
+    llm_provider: str = "anthropic",
+    llm_model: str = "",
+    llm_api_key: str = "",
 ) -> LeadBatch:
     """
     Extract structured lead records from Hebrew/English web content.
@@ -78,12 +81,8 @@ async def extract_leads_from_content(
 
     filtered_text = "\n---\n".join(chunks)
 
-    llm = ChatAnthropic(
-        model=settings.claude_model,
-        api_key=settings.anthropic_api_key,
-        temperature=0.0,
-        max_tokens=3000,
-    )
+    model = llm_model or settings.claude_model
+    llm = get_llm(llm_provider, model, llm_api_key, temperature=0.0, max_tokens=3000)
 
     user_content = f"""URL: {source_url}
 פלטפורמה: {source_platform}

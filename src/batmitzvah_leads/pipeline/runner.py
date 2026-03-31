@@ -29,11 +29,17 @@ class LeadFinderPipeline:
         location_filter: str = "",
         max_iterations: int = 3,
         human_review: bool = False,
+        llm_provider: str = "anthropic",
+        llm_model: str = "",
+        llm_api_key: str = "",
     ):
         self.target_leads = target_leads
         self.location_filter = location_filter
         self.max_iterations = max_iterations
         self.human_review = human_review or settings.human_review_enabled
+        self.llm_provider = llm_provider
+        self.llm_model = llm_model or settings.claude_model
+        self.llm_api_key = llm_api_key
         self._run_id: Optional[str] = None
         self._store = LeadStore()
 
@@ -76,6 +82,9 @@ class LeadFinderPipeline:
             "should_continue": True,
             "run_id": run_id,
             "target_leads": self.target_leads,
+            "llm_provider": self.llm_provider,
+            "llm_model": self.llm_model,
+            "llm_api_key": self.llm_api_key,
         }
 
         final_state: Optional[AgentState] = None

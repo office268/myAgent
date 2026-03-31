@@ -27,7 +27,14 @@ export const api = {
   deleteLeads: () =>
     fetch(BASE + '/leads', { method: 'DELETE' }).then(r => r.json()),
 
-  startRun: (body: { target_leads: number; location: string; max_iterations: number }) =>
+  startRun: (body: {
+    target_leads: number;
+    location: string;
+    max_iterations: number;
+    llm_provider: string;
+    llm_model: string;
+    llm_api_key: string;
+  }) =>
     fetch(BASE + '/runs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

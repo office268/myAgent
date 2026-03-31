@@ -23,6 +23,9 @@ class RunRequest(BaseModel):
     target_leads: int = 50
     location: str = ""
     max_iterations: int = 3
+    llm_provider: str = "anthropic"   # "anthropic" | "openai" | "google"
+    llm_model: str = "claude-sonnet-4-6"
+    llm_api_key: str = ""             # empty = use Railway env var
 
 
 @router.post("/runs")
@@ -188,22 +191,29 @@ async def _run_agent(run_id: str, req: RunRequest) -> None:
         settings.ensure_data_dirs()
 
         # Validate required API keys before starting
-        missing = []
-        if not settings.anthropic_api_key:
-            missing.append("ANTHROPIC_API_KEY")
+        from batmitzvah_leads.tools.llm_factory import get_env_key
+        effective_llm_key = req.llm_api_key or get_env_key(req.llm_provider)
+        if not effective_llm_key:
+            provider_env = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "google": "GOOGLE_API_KEY"}
+            env_var = provider_env.get(req.llm_provider, f"{req.llm_provider.upper()}_API_KEY")
+            raise ValueError(f"API key עבור {req.llm_provider} חסר — הזן ב-UI או הגדר {env_var} ב-Railway → Variables")
         if not settings.tavily_api_key:
-            missing.append("TAVILY_API_KEY")
-        if missing:
-            raise ValueError(f"משתני סביבה חסרים: {', '.join(missing)} — הגדר אותם ב-Railway → Variables")
+            raise ValueError("TAVILY_API_KEY חסר — הגדר ב-Railway → Variables")
 
         from batmitzvah_leads.pipeline.runner import LeadFinderPipeline
 
-        run["logs"].append(f"הפעלת ריצה — יעד: {req.target_leads} לידים | עיר: {req.location or 'כל ישראל'}")
+        run["logs"].append(
+            f"הפעלת ריצה — יעד: {req.target_leads} לידים | עיר: {req.location or 'כל ישראל'} | "
+            f"LLM: {req.llm_provider}/{req.llm_model}"
+        )
 
         pipeline = LeadFinderPipeline(
             target_leads=req.target_leads,
             location_filter=req.location,
             max_iterations=req.max_iterations,
+            llm_provider=req.llm_provider,
+            llm_model=req.llm_model,
+            llm_api_key=req.llm_api_key,
         )
         result = await pipeline.run()
         run["persisted_count"] = result.get("persisted_count", 0)

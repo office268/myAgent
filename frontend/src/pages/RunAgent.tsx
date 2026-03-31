@@ -3,12 +3,30 @@ import { api } from '../lib/api'
 import LogStream from '../components/LogStream'
 import BusinessSummary, { type SummaryEvent } from '../components/BusinessSummary'
 import type { RunStatus } from '../lib/types'
-import { Play, Square, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
+import { Play, Square, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2, Brain, Key } from 'lucide-react'
+
+const LLM_OPTIONS: Record<string, { label: string; models: string[] }> = {
+  anthropic: {
+    label: 'Anthropic Claude',
+    models: ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5-20251001'],
+  },
+  openai: {
+    label: 'OpenAI GPT',
+    models: ['gpt-4o', 'gpt-4o-mini'],
+  },
+  google: {
+    label: 'Google Gemini',
+    models: ['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash'],
+  },
+}
 
 export default function RunAgent() {
   const [targetLeads, setTargetLeads] = useState(20)
   const [location, setLocation] = useState('תל אביב')
   const [maxIter, setMaxIter] = useState(3)
+  const [llmProvider, setLlmProvider] = useState('anthropic')
+  const [llmModel, setLlmModel] = useState('claude-sonnet-4-6')
+  const [llmApiKey, setLlmApiKey] = useState('')
   const [runId, setRunId] = useState<string | null>(null)
   const [status, setStatus] = useState<RunStatus | null>(null)
   const [logs, setLogs] = useState<string[]>([])
@@ -24,7 +42,14 @@ export default function RunAgent() {
     setSummaryEvents([])
     setStatus(null)
     try {
-      const { run_id } = await api.startRun({ target_leads: targetLeads, location, max_iterations: maxIter })
+      const { run_id } = await api.startRun({
+        target_leads: targetLeads,
+        location,
+        max_iterations: maxIter,
+        llm_provider: llmProvider,
+        llm_model: llmModel,
+        llm_api_key: llmApiKey,
+      })
       setRunId(run_id)
     } finally {
       setStarting(false)
@@ -119,6 +144,63 @@ export default function RunAgent() {
               disabled={isRunning}
               className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             />
+          </div>
+
+          {/* LLM Selection */}
+          <div className="border-t border-border pt-4 flex flex-col gap-4">
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">מודל בינה מלאכותית</p>
+
+            <div className="flex gap-3">
+              <div className="flex flex-col gap-2 flex-1">
+                <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <Brain size={16} className="text-primary" />
+                  ספק
+                </label>
+                <select
+                  value={llmProvider}
+                  onChange={e => {
+                    const p = e.target.value
+                    setLlmProvider(p)
+                    setLlmModel(LLM_OPTIONS[p].models[0])
+                  }}
+                  disabled={isRunning}
+                  className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                >
+                  {Object.entries(LLM_OPTIONS).map(([key, { label }]) => (
+                    <option key={key} value={key}>{label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-2 flex-1">
+                <label className="text-sm font-medium text-foreground">מודל</label>
+                <select
+                  value={llmModel}
+                  onChange={e => setLlmModel(e.target.value)}
+                  disabled={isRunning}
+                  className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                >
+                  {LLM_OPTIONS[llmProvider].models.map(m => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <Key size={16} className="text-primary" />
+                API Key
+              </label>
+              <input
+                type="password"
+                value={llmApiKey}
+                onChange={e => setLlmApiKey(e.target.value)}
+                disabled={isRunning}
+                placeholder="השאר ריק לשימוש מ-Railway Variables"
+                className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+              />
+            </div>
           </div>
         </div>
 

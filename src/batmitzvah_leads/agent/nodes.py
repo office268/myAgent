@@ -108,12 +108,19 @@ async def chunk_filter(state: AgentState) -> dict[str, Any]:
     for r in results:
         content = r.get("raw_content", "") or r.get("snippet", "")
         chunks = chunk_and_filter(content)
+        r_copy = dict(r)
         if chunks:
-            r_copy = dict(r)
             r_copy["filtered_content"] = "\n---\n".join(chunks)
-            filtered.append(r_copy)
+        else:
+            # Fallback: no keyword match but include snippet anyway — let Claude decide
+            snippet = r.get("snippet", "").strip()
+            if snippet:
+                r_copy["filtered_content"] = snippet
+            else:
+                continue  # truly empty result, skip
+        filtered.append(r_copy)
 
-    logger.info("chunk_filter: %d/%d results have relevant content", len(filtered), len(results))
+    logger.info("chunk_filter: %d/%d results kept (keyword-matched or snippet fallback)", len(filtered), len(results))
     return {
         "raw_search_results": filtered,
         "messages": [AIMessage(content=f"Filtered to {len(filtered)} results with lead signals.")],

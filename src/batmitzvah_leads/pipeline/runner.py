@@ -102,11 +102,13 @@ class LeadFinderPipeline:
                     "persist_leads", "reflect",
                 }:
                     progress.update(task, description=f"[cyan]{name}[/cyan]...")
+                    logger.info("▶ node: %s", name)
 
                 elif kind == "on_chain_end" and name == "persist_leads":
                     data = event.get("data", {})
                     output = data.get("output", {})
                     count = output.get("persisted_count", 0)
+                    logger.info("✓ Persisted leads so far: %d", count)
                     console.print(f"  [green]✓ Persisted leads so far: {count}[/green]")
 
                 # Human review interrupt

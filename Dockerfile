@@ -30,6 +30,9 @@ ENV PYTHONPATH=/app/src
 # Install Playwright's Chromium browser + its OS deps
 RUN playwright install chromium --with-deps
 
+# Pre-download sentence-transformers model so first run doesn't timeout
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+
 # Copy project files
 COPY . .
 

@@ -18,6 +18,8 @@ from sqlalchemy import (
     func,
     select,
 )
+from pathlib import Path
+
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from batmitzvah_leads.config import settings
@@ -61,6 +63,7 @@ class LeadORM(Base):
 class LeadStore:
     def __init__(self, db_path: Optional[str] = None):
         path = db_path or settings.leads_db_path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._engine = create_engine(
             f"sqlite:///{path}",
             connect_args={"check_same_thread": False},

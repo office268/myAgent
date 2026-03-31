@@ -3,6 +3,7 @@ import Nav from './components/Nav'
 import Dashboard from './pages/Dashboard'
 import RunAgent from './pages/RunAgent'
 import Analytics from './pages/Analytics'
+import Settings from './pages/Settings'
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/run" element={<RunAgent />} />
             <Route path="/analytics" element={<Analytics />} />
+            <Route path="/settings" element={<Settings />} />
           </Routes>
         </main>
       </div>

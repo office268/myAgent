@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutDashboard, Rocket, BarChart2, Camera } from 'lucide-react'
+import { LayoutDashboard, Rocket, BarChart2, Camera, Settings } from 'lucide-react'
 
 const links = [
   { to: '/dashboard', label: 'דאשבורד', icon: LayoutDashboard },
   { to: '/run', label: 'הרצת סוכן', icon: Rocket },
   { to: '/analytics', label: 'אנליטיקה', icon: BarChart2 },
+  { to: '/settings', label: 'הגדרות', icon: Settings },
 ]
 
 export default function Nav() {

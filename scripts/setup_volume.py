@@ -17,7 +17,7 @@ import os
 import sys
 import urllib.request
 
-API_URL = "https://backboard.railway.com/graphql/v2"
+API_URL = "https://backboard.railway.app/graphql/v2"
 
 ENV_VARS_TO_SET = {
     "HF_HOME": "/data/hf_cache",
@@ -80,7 +80,7 @@ def create_volume(token: str, project_id: str, service_id: str, mount_path: str)
 
 
 def upsert_variable(token: str, project_id: str, service_id: str, env_id: str, name: str, value: str):
-    """Set a single environment variable (skip auto-deploy)."""
+    """Set a single environment variable (no auto-redeploy triggered)."""
     gql(token, """
         mutation VariableUpsert($input: VariableUpsertInput!) {
           variableUpsert(input: $input)
@@ -91,7 +91,6 @@ def upsert_variable(token: str, project_id: str, service_id: str, env_id: str, n
         "environmentId": env_id,
         "name": name,
         "value": value,
-        "skipDeploys": True,
     }})
 
 

@@ -22,7 +22,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install Python dependencies
 COPY pyproject.toml .
-RUN pip install --no-cache-dir -e .
+COPY src/ src/
+RUN pip install --no-cache-dir .
+
+ENV PYTHONPATH=/app/src
 
 # Install Playwright's Chromium browser + its OS deps
 RUN playwright install chromium --with-deps

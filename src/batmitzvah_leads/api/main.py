@@ -16,6 +16,11 @@ from batmitzvah_leads.api.routes import leads, runs, export
 
 app = FastAPI(title="Bat Mitzvah Leads API", version="1.0.0")
 
+
+@app.get("/health", include_in_schema=False)
+async def health():
+    return {"status": "ok"}
+
 # CORS — allow React dev server in development
 app.add_middleware(
     CORSMiddleware,

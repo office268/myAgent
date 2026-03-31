@@ -1,3 +1,12 @@
+# Stage 1: build React frontend
+FROM node:20-slim AS frontend-build
+WORKDIR /app/frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ .
+RUN npm run build
+
+# Stage 2: Python + Playwright runtime
 FROM python:3.11-slim
 WORKDIR /app
 
@@ -21,7 +30,10 @@ RUN playwright install chromium --with-deps
 # Copy project files
 COPY . .
 
-EXPOSE 8501
+# Copy React build from stage 1
+COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 
-# PORT is set by Railway; fall back to 8501 for local Docker runs
-CMD sh -c "streamlit run app.py --server.port=${PORT:-8501} --server.address=0.0.0.0"
+EXPOSE 8000
+
+# PORT is set by Railway; fall back to 8000 for local Docker runs
+CMD uvicorn batmitzvah_leads.api.main:app --host 0.0.0.0 --port ${PORT:-8000}

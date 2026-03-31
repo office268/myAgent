@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from batmitzvah_leads.config import settings
+from batmitzvah_leads.memory.run_store import RunStore
 
 router = APIRouter()
 
@@ -36,6 +37,13 @@ async def start_run(req: RunRequest):
         "error": None,
     }
 
+    # Persist run record to DB immediately
+    try:
+        settings.ensure_data_dirs()
+        RunStore().create_run(run_id, req.location, req.target_leads, req.max_iterations)
+    except Exception:
+        pass  # don't block start on DB write failure
+
     # Launch agent in background
     asyncio.create_task(_run_agent(run_id, req))
     return {"run_id": run_id}
@@ -54,6 +62,26 @@ async def stream_logs(run_id: str):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/runs")
+async def list_runs():
+    """Return history of all past runs from DB."""
+    try:
+        settings.ensure_data_dirs()
+        return RunStore().list_runs()
+    except Exception:
+        return []
+
+
+@router.get("/runs/{run_id}/logs")
+async def get_run_logs(run_id: str):
+    """Return persisted logs for a run (survives server restart)."""
+    try:
+        settings.ensure_data_dirs()
+        return RunStore().get_logs(run_id)
+    except Exception:
+        return []
 
 
 @router.get("/runs/{run_id}")
@@ -90,17 +118,35 @@ async def _event_generator(run_id: str) -> AsyncGenerator[str, None]:
 
 async def _run_agent(run_id: str, req: RunRequest) -> None:
     run = _runs[run_id]
+    try:
+        settings.ensure_data_dirs()
+        _store = RunStore()
+    except Exception:
+        _store = None
 
     class _SSEHandler(logging.Handler):
         def emit(self, record: logging.LogRecord) -> None:
             msg = record.getMessage()
-            run["logs"].append(f"[{record.levelname}] {msg}")
+            level = record.levelname
+            line = f"[{level}] {msg}"
+            run["logs"].append(line)
+
             # Parse structured summary events emitted by nodes
-            if "__SUMMARY__" in msg:
+            is_summary = "__SUMMARY__" in msg
+            summary_data = None
+            if is_summary:
                 try:
                     raw = msg.split("__SUMMARY__", 1)[1].strip()
-                    event = json.loads(raw)
-                    run["summary_events"].append(event)
+                    summary_data = json.loads(raw)
+                    run["summary_events"].append(summary_data)
+                except Exception:
+                    is_summary = False
+
+            # Persist to DB (non-blocking best-effort)
+            if _store:
+                try:
+                    _store.append_log(run_id, level, msg,
+                                      is_summary=is_summary, summary=summary_data)
                 except Exception:
                     pass
 
@@ -140,10 +186,20 @@ async def _run_agent(run_id: str, req: RunRequest) -> None:
         run["persisted_count"] = result.get("persisted_count", 0)
         run["status"] = "done"
         run["logs"].append(f"✅ הסתיים — נשמרו {run['persisted_count']} לידים חדשים")
+        if _store:
+            try:
+                _store.finish_run(run_id, "done", run["persisted_count"], None)
+            except Exception:
+                pass
     except Exception as exc:
         run["status"] = "error"
         run["error"] = str(exc)
         run["logs"].append(f"❌ שגיאה: {exc}")
+        if _store:
+            try:
+                _store.finish_run(run_id, "error", 0, str(exc))
+            except Exception:
+                pass
     finally:
         for name in ("batmitzvah_leads", "langchain", "langgraph"):
             logging.getLogger(name).removeHandler(handler)

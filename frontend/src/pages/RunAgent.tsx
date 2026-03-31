@@ -3,7 +3,7 @@ import { api } from '../lib/api'
 import LogStream from '../components/LogStream'
 import BusinessSummary, { type SummaryEvent } from '../components/BusinessSummary'
 import type { RunStatus } from '../lib/types'
-import { Play, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
+import { Play, Square, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 
 export default function RunAgent() {
   const [targetLeads, setTargetLeads] = useState(20)
@@ -122,11 +122,11 @@ export default function RunAgent() {
           </div>
         </div>
 
-        <div className="p-6 pt-0">
+        <div className="p-6 pt-0 flex gap-3">
           <button
             onClick={startRun}
             disabled={isRunning || starting}
-            className="w-full flex items-center justify-center gap-2 py-3.5 bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground rounded-xl font-semibold shadow-lg shadow-primary/25 disabled:shadow-none transition-all"
+            className="flex-1 flex items-center justify-center gap-2 py-3.5 bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground rounded-xl font-semibold shadow-lg shadow-primary/25 disabled:shadow-none transition-all"
           >
             {starting ? (
               <>
@@ -145,6 +145,22 @@ export default function RunAgent() {
               </>
             )}
           </button>
+
+          {/* Stop button — visible only while running */}
+          {isRunning && runId && (
+            <button
+              onClick={async () => {
+                await api.cancelRun(runId)
+                const s = await api.getRun(runId)
+                setStatus(s)
+              }}
+              className="flex items-center justify-center gap-2 px-5 py-3.5 bg-destructive/10 hover:bg-destructive/20 text-destructive border border-destructive/30 rounded-xl font-semibold transition-all"
+              title="עצור ריצה"
+            >
+              <Square size={18} />
+              <span className="hidden sm:inline">עצור</span>
+            </button>
+          )}
         </div>
       </div>
 

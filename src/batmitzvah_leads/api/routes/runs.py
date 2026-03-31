@@ -15,7 +15,7 @@ from batmitzvah_leads.memory.run_store import RunStore
 
 router = APIRouter()
 
-# In-memory run registry {run_id: {"status", "logs", "persisted_count", "done"}}
+# In-memory run registry {run_id: {"status", "logs", "persisted_count", "done", "task"}}
 _runs: dict[str, dict] = {}
 
 
@@ -44,9 +44,32 @@ async def start_run(req: RunRequest):
     except Exception:
         pass  # don't block start on DB write failure
 
-    # Launch agent in background
-    asyncio.create_task(_run_agent(run_id, req))
+    # Launch agent in background — store task ref for cancellation
+    task = asyncio.create_task(_run_agent(run_id, req))
+    _runs[run_id]["task"] = task
     return {"run_id": run_id}
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: str):
+    """Cancel a running agent task."""
+    run = _runs.get(run_id)
+    if not run:
+        return {"cancelled": False, "reason": "not found"}
+    if run.get("done"):
+        return {"cancelled": False, "reason": "already done"}
+    task: asyncio.Task | None = run.get("task")
+    if task and not task.done():
+        task.cancel()
+    run["status"] = "cancelled"
+    run["error"] = "בוטל על ידי המשתמש"
+    run["logs"].append("⛔ הריצה בוטלה על ידי המשתמש")
+    run["done"] = True
+    try:
+        RunStore().finish_run(run_id, "cancelled", run.get("persisted_count", 0), "בוטל על ידי המשתמש")
+    except Exception:
+        pass
+    return {"cancelled": True}
 
 
 @router.get("/runs/{run_id}/stream")

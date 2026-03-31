@@ -36,6 +36,9 @@ export const api = {
 
   getRun: (runId: string) => get<RunStatus>(`/runs/${runId}`),
 
+  cancelRun: (runId: string) =>
+    fetch(BASE + `/runs/${runId}/cancel`, { method: 'POST' }).then(r => r.json()),
+
   exportUrl: (format: 'csv' | 'json', params: { min_score?: number; platform?: string; city?: string }) => {
     const url = new URL(BASE + `/export/${format}`, window.location.origin)
     Object.entries(params).forEach(([k, v]) => {

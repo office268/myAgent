@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { api } from '../lib/api'
 import LogStream from '../components/LogStream'
 import type { RunStatus } from '../lib/types'
+import { Play, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
 
 export default function RunAgent() {
   const [targetLeads, setTargetLeads] = useState(20)
@@ -59,67 +60,122 @@ export default function RunAgent() {
   }, [runId])
 
   return (
-    <div className="flex flex-col gap-6 max-w-lg mx-auto">
-      <h1 className="text-xl font-bold text-gray-800">הרצת סוכן</h1>
+    <div className="flex flex-col gap-8 max-w-xl mx-auto">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">הרצת סוכן</h1>
+        <p className="text-muted-foreground text-sm mt-1">הגדר את הפרמטרים והפעל את הסוכן לאיסוף לידים</p>
+      </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 p-6 flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-gray-700">מיקום</label>
-          <input
-            type="text"
-            value={location}
-            onChange={e => setLocation(e.target.value)}
-            disabled={isRunning}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm disabled:bg-gray-50"
-          />
+      {/* Config Card */}
+      <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="p-6 border-b border-border">
+          <h2 className="text-base font-semibold text-foreground">הגדרות הרצה</h2>
+        </div>
+        
+        <div className="p-6 flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <MapPin size={16} className="text-primary" />
+              מיקום
+            </label>
+            <input
+              type="text"
+              value={location}
+              onChange={e => setLocation(e.target.value)}
+              disabled={isRunning}
+              className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <Target size={16} className="text-primary" />
+              יעד לידים
+            </label>
+            <input
+              type="number"
+              min={1} max={200}
+              value={targetLeads}
+              onChange={e => setTargetLeads(Number(e.target.value))}
+              disabled={isRunning}
+              className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <RotateCcw size={16} className="text-primary" />
+              מקסימום איטרציות
+            </label>
+            <input
+              type="number"
+              min={1} max={10}
+              value={maxIter}
+              onChange={e => setMaxIter(Number(e.target.value))}
+              disabled={isRunning}
+              className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+            />
+          </div>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-gray-700">יעד לידים</label>
-          <input
-            type="number"
-            min={1} max={200}
-            value={targetLeads}
-            onChange={e => setTargetLeads(Number(e.target.value))}
-            disabled={isRunning}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm disabled:bg-gray-50"
-          />
+        <div className="p-6 pt-0">
+          <button
+            onClick={startRun}
+            disabled={isRunning || starting}
+            className="w-full flex items-center justify-center gap-2 py-3.5 bg-primary hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground rounded-xl font-semibold shadow-lg shadow-primary/25 disabled:shadow-none transition-all"
+          >
+            {starting ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                <span>מתחיל...</span>
+              </>
+            ) : isRunning ? (
+              <>
+                <Loader2 size={18} className="animate-spin" />
+                <span>הסוכן רץ...</span>
+              </>
+            ) : (
+              <>
+                <Play size={18} />
+                <span>הפעל סוכן</span>
+              </>
+            )}
+          </button>
         </div>
-
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-gray-700">מקסימום איטרציות</label>
-          <input
-            type="number"
-            min={1} max={10}
-            value={maxIter}
-            onChange={e => setMaxIter(Number(e.target.value))}
-            disabled={isRunning}
-            className="border border-gray-200 rounded-lg px-3 py-2 text-sm disabled:bg-gray-50"
-          />
-        </div>
-
-        <button
-          onClick={startRun}
-          disabled={isRunning || starting}
-          className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white rounded-xl font-medium transition-colors"
-        >
-          {starting ? 'מתחיל...' : isRunning ? 'רץ...' : '▶ הפעל סוכן'}
-        </button>
       </div>
 
       {/* Status badge */}
       {status && (
-        <div className={`text-center text-sm font-medium py-2 rounded-lg ${
-          status.status === 'done' ? 'bg-green-50 text-green-700' :
-          status.status === 'error' ? 'bg-red-50 text-red-700' :
-          'bg-yellow-50 text-yellow-700'
+        <div className={`flex items-center justify-center gap-2 text-sm font-medium py-4 rounded-xl border ${
+          status.status === 'done' 
+            ? 'bg-success/10 text-success border-success/20' 
+            : status.status === 'error' 
+            ? 'bg-destructive/10 text-destructive border-destructive/20' 
+            : 'bg-warning/10 text-warning border-warning/20'
         }`}>
-          {status.status === 'done' && `✓ הסתיים — ${status.persisted_count} לידים נשמרו`}
-          {status.status === 'error' && `✗ שגיאה: ${status.error}`}
-          {status.status === 'running' && '⟳ הסוכן רץ...'}
+          {status.status === 'done' && (
+            <>
+              <CheckCircle2 size={18} />
+              <span>הסתיים בהצלחה - {status.persisted_count} לידים נשמרו</span>
+            </>
+          )}
+          {status.status === 'error' && (
+            <>
+              <XCircle size={18} />
+              <span>שגיאה: {status.error}</span>
+            </>
+          )}
+          {status.status === 'running' && (
+            <>
+              <Loader2 size={18} className="animate-spin" />
+              <span>הסוכן רץ...</span>
+            </>
+          )}
         </div>
       )}
 
+      {/* Log Stream */}
       <LogStream logs={logs} status={status?.status ?? (isRunning ? 'running' : null)} />
     </div>
   )

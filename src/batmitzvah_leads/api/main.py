@@ -1,6 +1,7 @@
 """FastAPI application — serves REST API + built React frontend."""
 
 import asyncio
+import logging
 import os
 import sys
 from pathlib import Path
@@ -14,7 +15,22 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from batmitzvah_leads.api.routes import leads, runs, export
 
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="Bat Mitzvah Leads API", version="1.0.0")
+
+
+@app.on_event("startup")
+async def _startup():
+    """Download embedding model on first boot if not already cached on the Volume."""
+    loop = asyncio.get_event_loop()
+    try:
+        from batmitzvah_leads.memory.vector_store import ensure_model_downloaded
+        downloaded = await loop.run_in_executor(None, ensure_model_downloaded)
+        if downloaded:
+            logger.info("Startup: embedding model downloaded successfully.")
+    except Exception as exc:
+        logger.warning("Startup: could not ensure embedding model (%s) — will retry at first use.", exc)
 
 
 @app.get("/health", include_in_schema=False)

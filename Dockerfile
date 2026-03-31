@@ -30,8 +30,9 @@ ENV PYTHONPATH=/app/src
 # Install Playwright's Chromium browser + its OS deps
 RUN playwright install chromium --with-deps
 
-# Pre-download sentence-transformers model so first run doesn't timeout
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+# NOTE: The sentence-transformers model is downloaded at first startup (not build time).
+# Set HF_HOME to a Railway Volume path (e.g. /data/hf_cache) so the model persists
+# across deployments and is never re-downloaded unless you click "Refresh Model" in the UI.
 
 # Copy project files
 COPY . .

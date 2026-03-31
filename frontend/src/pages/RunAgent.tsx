@@ -3,7 +3,7 @@ import { api } from '../lib/api'
 import LogStream from '../components/LogStream'
 import BusinessSummary, { type SummaryEvent } from '../components/BusinessSummary'
 import type { RunStatus } from '../lib/types'
-import { Play, Square, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2, Brain, Key } from 'lucide-react'
+import { Play, Square, MapPin, Target, RotateCcw, CheckCircle2, XCircle, Loader2, Brain, Key, RefreshCw } from 'lucide-react'
 
 const LLM_OPTIONS: Record<string, { label: string; models: string[] }> = {
   anthropic: {
@@ -32,7 +32,20 @@ export default function RunAgent() {
   const [logs, setLogs] = useState<string[]>([])
   const [summaryEvents, setSummaryEvents] = useState<SummaryEvent[]>([])
   const [starting, setStarting] = useState(false)
+  const [modelRefreshState, setModelRefreshState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const esRef = useRef<EventSource | null>(null)
+
+  async function refreshModel() {
+    setModelRefreshState('loading')
+    try {
+      await api.refreshModel()
+      setModelRefreshState('done')
+      setTimeout(() => setModelRefreshState('idle'), 3000)
+    } catch {
+      setModelRefreshState('error')
+      setTimeout(() => setModelRefreshState('idle'), 4000)
+    }
+  }
 
   const isRunning = status?.status === 'running'
 
@@ -201,6 +214,30 @@ export default function RunAgent() {
                 className="bg-input border border-border rounded-lg px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary disabled:opacity-50 disabled:cursor-not-allowed transition-all"
               />
             </div>
+          </div>
+
+          {/* Embedding model refresh */}
+          <div className="border-t border-border pt-4 flex items-center justify-between">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-sm font-medium text-foreground">מודל Embedding</span>
+              <span className="text-xs text-muted-foreground">paraphrase-multilingual-MiniLM-L12-v2</span>
+            </div>
+            <button
+              onClick={refreshModel}
+              disabled={modelRefreshState === 'loading' || isRunning}
+              title="הורד מחדש מ-HuggingFace"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-lg border border-border bg-muted hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed transition-all text-foreground"
+            >
+              {modelRefreshState === 'loading' ? (
+                <><Loader2 size={13} className="animate-spin" /> מוריד...</>
+              ) : modelRefreshState === 'done' ? (
+                <><CheckCircle2 size={13} className="text-green-500" /> עודכן</>
+              ) : modelRefreshState === 'error' ? (
+                <><XCircle size={13} className="text-red-500" /> שגיאה</>
+              ) : (
+                <><RefreshCw size={13} /> רענן מודל</>
+              )}
+            </button>
           </div>
         </div>
 

@@ -6,6 +6,9 @@ This is intentional: each run starts fresh so prompt changes can be compared cle
 
 from __future__ import annotations
 
+import logging
+import os
+from pathlib import Path
 from typing import Optional
 
 import chromadb
@@ -14,8 +17,36 @@ from chromadb.utils import embedding_functions
 from batmitzvah_leads.config import settings
 from batmitzvah_leads.models.lead import Lead
 
+logger = logging.getLogger(__name__)
+
 _COLLECTION_NAME = "leads_embeddings"
 _EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
+
+# HuggingFace cache dir — persistent across deploys if HF_HOME is set to a Volume
+_HF_HOME = os.environ.get("HF_HOME", os.path.expanduser("~/.cache/huggingface"))
+
+
+def ensure_model_downloaded(force: bool = False) -> bool:
+    """
+    Ensure the sentence-transformers model is present in the cache.
+
+    Called at app startup and via /api/admin/model/refresh.
+    Returns True if a download was performed, False if the model was already cached.
+    """
+    cache_dir = Path(_HF_HOME) / "hub"
+    model_slug = "models--sentence-transformers--paraphrase-multilingual-MiniLM-L12-v2"
+    model_exists = (cache_dir / model_slug).exists() and any((cache_dir / model_slug).iterdir())
+
+    if model_exists and not force:
+        logger.info("Embedding model already cached at %s", cache_dir / model_slug)
+        return False
+
+    action = "Re-downloading" if (model_exists and force) else "Downloading"
+    logger.info("%s embedding model '%s' to %s ...", action, _EMBEDDING_MODEL, _HF_HOME)
+    from sentence_transformers import SentenceTransformer
+    SentenceTransformer(_EMBEDDING_MODEL, cache_folder=str(cache_dir))
+    logger.info("Embedding model download complete.")
+    return True
 
 
 class VectorStore:

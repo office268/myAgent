@@ -46,6 +46,9 @@ export const api = {
   cancelRun: (runId: string) =>
     fetch(BASE + `/runs/${runId}/cancel`, { method: 'POST' }).then(r => r.json()),
 
+  refreshModel: () =>
+    fetch(BASE + '/admin/model/refresh', { method: 'POST' }).then(r => r.json()) as Promise<{ status: string; detail?: string }>,
+
   exportUrl: (format: 'csv' | 'json', params: { min_score?: number; platform?: string; city?: string }) => {
     const url = new URL(BASE + `/export/${format}`, window.location.origin)
     Object.entries(params).forEach(([k, v]) => {

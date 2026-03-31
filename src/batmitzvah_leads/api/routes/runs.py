@@ -115,6 +115,18 @@ async def get_run(run_id: str):
     return _runs.get(run_id, {"error": "not found"})
 
 
+@router.post("/admin/model/refresh")
+async def refresh_model():
+    """Force re-download of the HuggingFace embedding model to the persistent volume."""
+    loop = asyncio.get_event_loop()
+    try:
+        from batmitzvah_leads.memory.vector_store import ensure_model_downloaded
+        downloaded = await loop.run_in_executor(None, lambda: ensure_model_downloaded(force=True))
+        return {"status": "refreshed" if downloaded else "already_current"}
+    except Exception as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 # ── Internals ──────────────────────────────────────────────────────────────
 
 async def _event_generator(run_id: str) -> AsyncGenerator[str, None]:

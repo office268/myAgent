@@ -1,6 +1,7 @@
 """POST /api/runs  — start agent, stream logs via SSE."""
 
 import asyncio
+import json
 import logging
 import uuid
 from typing import AsyncGenerator
@@ -68,10 +69,12 @@ async def _event_generator(run_id: str) -> AsyncGenerator[str, None]:
         logs = run["logs"]
         while sent < len(logs):
             line = logs[sent].replace("\n", " ")
-            yield f"data: {line}\n\n"
+            payload = json.dumps({"log": line}, ensure_ascii=False)
+            yield f"data: {payload}\n\n"
             sent += 1
         if run["done"]:
-            yield f"data: __DONE__ persisted={run['persisted_count']}\n\n"
+            payload = json.dumps({"done": True, "persisted_count": run["persisted_count"]}, ensure_ascii=False)
+            yield f"data: {payload}\n\n"
             break
         await asyncio.sleep(0.3)
 
@@ -84,12 +87,28 @@ async def _run_agent(run_id: str, req: RunRequest) -> None:
             run["logs"].append(f"[{record.levelname}] {record.getMessage()}")
 
     handler = _SSEHandler()
-    logger = logging.getLogger("batmitzvah_leads")
-    logger.setLevel(logging.INFO)
-    logger.addHandler(handler)
+    # Capture all batmitzvah_leads loggers + root logger
+    for name in ("batmitzvah_leads", "langchain", "langgraph"):
+        lg = logging.getLogger(name)
+        lg.setLevel(logging.INFO)
+        lg.addHandler(handler)
+    # Also capture root for any uncaught warnings
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.WARNING)
+    root_logger.addHandler(handler)
 
     try:
         settings.ensure_data_dirs()
+
+        # Validate required API keys before starting
+        missing = []
+        if not settings.anthropic_api_key:
+            missing.append("ANTHROPIC_API_KEY")
+        if not settings.tavily_api_key:
+            missing.append("TAVILY_API_KEY")
+        if missing:
+            raise ValueError(f"משתני סביבה חסרים: {', '.join(missing)} — הגדר אותם ב-Railway → Variables")
+
         from batmitzvah_leads.pipeline.runner import LeadFinderPipeline
 
         run["logs"].append(f"הפעלת ריצה — יעד: {req.target_leads} לידים | עיר: {req.location or 'כל ישראל'}")
@@ -108,5 +127,7 @@ async def _run_agent(run_id: str, req: RunRequest) -> None:
         run["error"] = str(exc)
         run["logs"].append(f"❌ שגיאה: {exc}")
     finally:
-        logger.removeHandler(handler)
+        for name in ("batmitzvah_leads", "langchain", "langgraph"):
+            logging.getLogger(name).removeHandler(handler)
+        logging.getLogger().removeHandler(handler)
         run["done"] = True

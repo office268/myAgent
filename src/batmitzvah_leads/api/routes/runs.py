@@ -141,75 +141,84 @@ async def setup_volume():
 
     API_URL = "https://backboard.railway.com/graphql/v2"
 
-    token = os.environ.get("RAILWAY_API_TOKEN", "")
-    project_id = os.environ.get("RAILWAY_PROJECT_ID", "")
-    service_id = os.environ.get("RAILWAY_SERVICE_ID", "")
-    environment_id = os.environ.get("RAILWAY_ENVIRONMENT_ID", "")
-
-    missing = [k for k, v in [
-        ("RAILWAY_API_TOKEN", token),
-        ("RAILWAY_PROJECT_ID", project_id),
-        ("RAILWAY_SERVICE_ID", service_id),
-        ("RAILWAY_ENVIRONMENT_ID", environment_id),
-    ] if not v]
-    if missing:
-        return {"status": "error", "detail": f"Missing env vars: {', '.join(missing)}"}
-
-    def _gql(query: str, variables: dict) -> dict:
-        payload = json.dumps({"query": query, "variables": variables}).encode()
-        req = urllib.request.Request(
-            API_URL,
-            data=payload,
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read())
-        if "errors" in data:
-            msgs = [e.get("message", str(e)) for e in data["errors"]]
-            raise RuntimeError("; ".join(msgs))
-        return data["data"]
-
-    steps = []
-
-    # Step 1: Create volume
     try:
-        result = _gql("""
-            mutation VolumeCreate($input: VolumeCreateInput!) {
-              volumeCreate(input: $input) { id }
-            }
-        """, {"input": {
-            "projectId": project_id,
-            "serviceId": service_id,
-            "mountPath": "/data",
-            "environmentId": environment_id,
-        }})
-        steps.append({"step": "volume", "status": "created", "id": result["volumeCreate"]["id"]})
-    except RuntimeError as exc:
-        msg = str(exc).lower()
-        if "already" in msg or "exist" in msg or "duplicate" in msg:
-            steps.append({"step": "volume", "status": "already_exists"})
-        else:
-            return {"status": "error", "detail": str(exc), "steps": steps}
+        token = os.environ.get("RAILWAY_API_TOKEN", "")
+        project_id = os.environ.get("RAILWAY_PROJECT_ID", "")
+        service_id = os.environ.get("RAILWAY_SERVICE_ID", "")
+        environment_id = os.environ.get("RAILWAY_ENVIRONMENT_ID", "")
 
-    # Step 2: Set both env vars in a single call
-    try:
-        _gql("""
-            mutation VariableCollectionUpsert($input: VariableCollectionUpsertInput!) {
-              variableCollectionUpsert(input: $input)
-            }
-        """, {"input": {
-            "projectId": project_id,
-            "serviceId": service_id,
-            "environmentId": environment_id,
-            "variables": {"HF_HOME": "/data/hf_cache", "DATA_DIR": "/data/app"},
-        }})
-        steps.append({"step": "var_HF_HOME", "status": "set", "value": "/data/hf_cache"})
-        steps.append({"step": "var_DATA_DIR", "status": "set", "value": "/data/app"})
-    except RuntimeError as exc:
-        steps.append({"step": "var_HF_HOME", "status": "error", "detail": str(exc)})
-        steps.append({"step": "var_DATA_DIR", "status": "error", "detail": str(exc)})
+        missing = [k for k, v in [
+            ("RAILWAY_API_TOKEN", token),
+            ("RAILWAY_PROJECT_ID", project_id),
+            ("RAILWAY_SERVICE_ID", service_id),
+            ("RAILWAY_ENVIRONMENT_ID", environment_id),
+        ] if not v]
+        if missing:
+            return {"status": "error", "detail": f"Missing env vars: {', '.join(missing)}"}
 
-    return {"status": "done", "steps": steps}
+        def _gql(query: str, variables: dict) -> dict:
+            payload = json.dumps({"query": query, "variables": variables}).encode()
+            req = urllib.request.Request(
+                API_URL,
+                data=payload,
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read())
+            except urllib.error.HTTPError as exc:
+                raise RuntimeError(f"Railway API HTTP {exc.code}: {exc.read().decode(errors='replace')}") from exc
+            except Exception as exc:
+                raise RuntimeError(f"Railway API request failed: {exc}") from exc
+            if "errors" in data:
+                msgs = [e.get("message", str(e)) for e in data["errors"]]
+                raise RuntimeError("; ".join(msgs))
+            return data.get("data", {})
+
+        steps = []
+
+        # Step 1: Create volume
+        try:
+            result = _gql("""
+                mutation VolumeCreate($input: VolumeCreateInput!) {
+                  volumeCreate(input: $input) { id }
+                }
+            """, {"input": {
+                "projectId": project_id,
+                "serviceId": service_id,
+                "mountPath": "/data",
+                "environmentId": environment_id,
+            }})
+            steps.append({"step": "volume", "status": "created", "id": result.get("volumeCreate", {}).get("id", "")})
+        except Exception as exc:
+            msg = str(exc).lower()
+            if "already" in msg or "exist" in msg or "duplicate" in msg:
+                steps.append({"step": "volume", "status": "already_exists"})
+            else:
+                return {"status": "error", "detail": str(exc), "steps": steps}
+
+        # Step 2: Set both env vars in a single call
+        try:
+            _gql("""
+                mutation VariableCollectionUpsert($input: VariableCollectionUpsertInput!) {
+                  variableCollectionUpsert(input: $input)
+                }
+            """, {"input": {
+                "projectId": project_id,
+                "serviceId": service_id,
+                "environmentId": environment_id,
+                "variables": {"HF_HOME": "/data/hf_cache", "DATA_DIR": "/data/app"},
+            }})
+            steps.append({"step": "var_HF_HOME", "status": "set", "value": "/data/hf_cache"})
+            steps.append({"step": "var_DATA_DIR", "status": "set", "value": "/data/app"})
+        except Exception as exc:
+            steps.append({"step": "var_HF_HOME", "status": "error", "detail": str(exc)})
+            steps.append({"step": "var_DATA_DIR", "status": "error", "detail": str(exc)})
+
+        return {"status": "done", "steps": steps}
+
+    except Exception as exc:
+        return {"status": "error", "detail": f"Unexpected error: {exc}"}
 
 
 # ── Internals ──────────────────────────────────────────────────────────────

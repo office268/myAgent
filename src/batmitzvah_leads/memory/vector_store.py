@@ -53,15 +53,24 @@ class VectorStore:
     def __init__(self, persist_dir: Optional[str] = None):
         # EphemeralClient: in-memory only, no disk persistence.
         # Dedup is still active within a single run (prevents intra-run duplicates).
-        self._client = chromadb.EphemeralClient()
-        self._ef = embedding_functions.SentenceTransformerEmbeddingFunction(
-            model_name=_EMBEDDING_MODEL
-        )
-        self._collection = self._client.get_or_create_collection(
-            name=_COLLECTION_NAME,
-            embedding_function=self._ef,
-            metadata={"hnsw:space": "cosine"},
-        )
+        self._available = False
+        try:
+            self._client = chromadb.EphemeralClient()
+            self._ef = embedding_functions.SentenceTransformerEmbeddingFunction(
+                model_name=_EMBEDDING_MODEL
+            )
+            self._collection = self._client.get_or_create_collection(
+                name=_COLLECTION_NAME,
+                embedding_function=self._ef,
+                metadata={"hnsw:space": "cosine"},
+            )
+            self._available = True
+        except Exception as exc:
+            logger.warning(
+                "VectorStore: embedding model unavailable (%s). "
+                "Semantic dedup (Stage 3) disabled — Stages 1 & 2 (phone/content hash) still active.",
+                exc,
+            )
 
     # ------------------------------------------------------------------ #
     # Dedup (Stage 3 — semantic soft dedup)
@@ -72,7 +81,10 @@ class VectorStore:
         lead: Lead,
         threshold: Optional[float] = None,
     ) -> bool:
-        """Return True if a semantically similar lead already exists."""
+        """Return True if a semantically similar lead already exists.
+        Returns False (no dedup) if the embedding model is unavailable."""
+        if not self._available:
+            return False
         thr = threshold or settings.dedup_similarity_threshold
         text = lead.to_embedding_text()
         if not text.strip():
@@ -95,7 +107,9 @@ class VectorStore:
     # ------------------------------------------------------------------ #
 
     def add(self, lead: Lead) -> str:
-        """Add lead embedding. Returns the embedding_id."""
+        """Add lead embedding. Returns the embedding_id. No-op if model unavailable."""
+        if not self._available:
+            return lead.id
         doc_id = lead.id
         text = lead.to_embedding_text()
         if not text.strip():
@@ -112,6 +126,9 @@ class VectorStore:
         return doc_id
 
     def add_batch(self, leads: list[Lead]) -> None:
+        """No-op if model unavailable."""
+        if not self._available:
+            return
         ids, docs, metas = [], [], []
         for lead in leads:
             text = lead.to_embedding_text()
@@ -131,4 +148,4 @@ class VectorStore:
     # ------------------------------------------------------------------ #
 
     def count(self) -> int:
-        return self._collection.count()
+        return self._collection.count() if self._available else 0
